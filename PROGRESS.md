@@ -315,6 +315,29 @@ Phase 0 — Initialisation : terminée le 2026-09-04.
 
 ## Notes de fin de session
 
+### 2026-10-07 (4) — VPS de démo : déploiement automatique à chaque push sur `main` (non committé, cron pas encore installé)
+
+- **`.local/deploy-vps.sh`** (nouveau) : lancé par cron toutes les 2 minutes sur le VPS, il
+  compare la copie du serveur à `origin/main` ; si `main` a bougé, `git reset --hard`, puis
+  `pnpm install` + `pnpm build` + `pm2 restart ia-frontend` seulement si `frontend/` a changé,
+  `pm2 restart ia-backend` seulement si `backend/` a changé. Un push de documentation ne
+  relance rien. `bash .local/deploy-vps.sh force` redéploie tout.
+- **Choix** : le serveur interroge GitHub (dépôt public, aucun secret) plutôt qu'un workflow
+  GitHub Actions qui se connecterait en SSH — cela évite de déposer une clé SSH du VPS dans
+  GitHub. Contrepartie : jusqu'à 2 minutes de délai, et un échec de build ne se voit que dans
+  `~/ia-deploy.log` sur le serveur.
+- **Limites connues** (commentaires `ponytail:` dans le script) : build sur place, donc site
+  dégradé pendant `next build` et cassé si le build échoue, sans nouvel essai avant le push
+  suivant ; aucune installation de dépendance backend.
+- **Vérifié** en local sur un dépôt d'origine factice (pnpm et pm2 simulés) : rien de neuf,
+  push docs, push backend, push frontend, `force`, modification manuelle écrasée, build en
+  échec. **Pas vérifié sur le VPS.**
+- **Hors git, choix de Hoang** : le script vit dans `.local/` (ignoré), il n'arrive donc pas sur
+  le VPS par `git pull` et n'existe que sur les machines où on l'a copié.
+- **Reste à faire (Hoang)** : copier le script dans `.local/` sur le VPS, puis exécuter une fois
+  l'installation de `docs/demo-server.md` § 7 (le dossier du VPS doit devenir un clone git).
+  Le `.docx` du runbook n'a pas été régénéré.
+
 ### 2026-10-07 (3) — Lenteur mesurée sur l'instance hébergée ; tableau de bord en une requête (PR backend #8 déployée)
 
 - **Mesure** (`ia-bank-demo-one.vercel.app`, backend Railway) : tableau de bord affiché après
@@ -400,6 +423,23 @@ Phase 0 — Initialisation : terminée le 2026-09-04.
   `client.test.ts`, `regulations.test.ts`, `users.test.ts`) : ils testent le mode mock, dont les
   handlers MSW ont été retirés par `4f56230`. À supprimer ou réécrire. `dashboard.test.ts`
   échouait aussi (son mock exportait encore `BACKEND_URL` au lieu d'`API_BASE_URL`) : corrigé.
+
+### 2026-10-06 — Hôte de démo public sur le VPS Ubuntu + runbook (non committé)
+
+- **Démo en ligne** sur le VPS `51.255.193.113` : frontend `https://51-255-193-113.sslip.io`,
+  backend sur le port `8443`. Caddy (HTTPS) + pm2 (`ia-frontend`, `ia-backend`), sans Tailscale ni
+  nom de domaine. Le VPS exécute une copie de `main`.
+- **`docs/demo-server.md`** (nouveau, en anglais, demandé par la direction) : démarrer, arrêter,
+  relancer, reconstruire. Aucun mot de passe dedans. `docs/demo-server.docx` en est la version
+  Word, générée depuis le `.md` (le `.md` reste la source : toute correction s'y fait d'abord).
+- **Pièges rencontrés, à corriger dans `scripts/local-dev/`** (zone frontend) :
+  - `setup-backend.sh` n'installe ni `requests` ni `tiktoken` alors que `routers/copilot.py`
+    importe `requests` au démarrage → `ModuleNotFoundError` sur une machine neuve ;
+  - `run-public.sh` est lié à Tailscale Funnel : inutilisable tel quel sur ce VPS, d'où les
+    commandes manuelles du runbook.
+- **Nom de variable** : sur `main`, l'URL du backend se lit dans `NEXT_PUBLIC_API_BASE_URL` ;
+  `fix/be-review` lit encore `NEXT_PUBLIC_BACKEND_URL`. Un build avec le mauvais nom démarre mais
+  reste en mode mock, sans erreur.
 
 ### 2026-10-02 (6) — Suites de la revue : requêtes, validation mock, onglets (branche `chore/fe-review-followups`)
 
@@ -2360,3 +2400,62 @@ par défaut `COMPLIANCE_OFFICER` traduit. Toujours 100 % FE — aucun contrôle 
   `suggested_modifications` est une chaîne JSON sur Neon (plantait) ; une question EN avec l'interface
   FR recevait une réponse FR ; un croisement non précalculé est signalé, pas deviné ; risque × restant (non analysées +
   en attente de revue) ajouté aux stats (57 élevé / 43 moyen, identique à la base).
+
+### 2026-12-17 — email de Francis (« Compliance application », 16/12) avant la démo client
+- **Erreur LLM sur « Analyze impact »** : les logs Railway du 16/12 montrent `401 Unauthorized` d'OpenRouter
+  (clé invalide/révoquée, pas un manque de crédit = 402). Clé remplacée par Hoang sur Railway.
+- **marie.lefevre@iabank.fr affichait « Hoang Pham »** : donnée, pas code — `users.full_name` corrigé
+  en « Marie Lefèvre » directement sur Neon (aucune route API ne modifie `full_name`).
+- **Compte ADMIN pour francis.laune@abiaka.fr** : créé via `/signup` sur Vercel (mot de passe saisi par
+  Hoang), rôle passé à `COMPLIANCE_ADMIN` sur Neon le 2026-12-17.
+- **Re-test hébergé (2026-12-17, compte Francis)** : « Analyser l'impact » OK (3 correspondances créées,
+  aucune 401 dans les logs), Copilot OK, écran Utilisateurs OK. Les 3 régulations importées par Francis le
+  16/12 (extraction échouée en 401) ont été **relancées** (jobs FAILED retraités, sans suppression) :
+  `32026R2446_FR` ×2 → 4 exigences chacune, `32026R2796_FR` → 25 exigences, mais **son chunk 2 échoue
+  toujours** (JSON LLM tronqué vers ~37 000 caractères, 3 essais — probablement `max_tokens: 10000`
+  dans `llm_client.py` trop bas pour un chunk dense). **PR #9** (`max_tokens` 10000 → 32000)
+  mergée, `production` avancé à `55bcd73`, déployé sur Railway ; chunk 2 relancé : 41 exigences en 46 s,
+  `32026R2796_FR` passe à 66 exigences, plus aucune erreur dans les logs.
+- **`error_message` périmé sur les jobs relancés avec succès** : **PR #10** mergée dans `main`
+  (`a42d460`, test inclus) ; 5 lignes `COMPLETED` nettoyées sur Neon. **Pas encore sur `production`**
+  (sans effet sur la démo : ne sert qu'aux prochaines relances). Doublon `32026R2446_FR` supprimé (`01M9Z6442V2444T10642THF13J`, gardé
+  `01M9Z6KQ22Z8B4EGEX7C2SZ6HQ`). Texte d'avertissement de l'écran Utilisateurs (« toute personne connectée
+  peut changer le rôle ») périmé : le backend exige déjà un admin.
+- **Revue complète avant démo (2026-12-17, `production` = `a42d460`)** : code au vert (FE lint + tsc +
+  155 tests, BE ruff + 30 tests). Hébergé : tableau de bord ~3 s (9 régulations, 283 exigences),
+  détail régulation, analyse d'impact, Copilot, FR/EN, Utilisateurs OK. **Problèmes de données
+  à régler avant la démo** : (1) les « procédures » ne sont pas des procédures internes —
+  `32026R2593_FR` (règlement créosote, importé le 16/12 ; **supprimé le 17/12** avec son constat) et
+  `IABank_Regulation1_ACPR_…` (une régulation, toujours là) ; la vraie procédure fictive `IABank_Internal_Procedures_KYC_AML_FR_v1` n'est pas
+  chargée → constats absurdes (« la procédure créosote ne couvre pas l'AML ») ; (2) régulations en
+  double (`2018/1673` ×3) et titres bruts (`32024R1624_EN`, résumé « Document: … ») ; (3) régulations
+  de pêche/créosote classées AML/CFT ; (4) comptes de test visibles (`map.test`, `abc@mmmm.com`).
+  **Garde-fous** : une explication LLM dit « peut être interprétée comme conforme »
+  (`01MA0XF3NYV6GS4VEMJFJAQNM5`) — le prompt de mapping n'interdit pas ce vocabulaire (Thư).
+  Mineurs : avertissement périmé de l'écran Utilisateurs ; inscription `/signup` ouverte à tous.
+- **« Copilot » → « Chatbot » (demande de Francis, connotation Microsoft)** : libellés visibles seulement,
+  dans `frontend/src/messages/{fr,en}.json` (menu, titre de page, message d'erreur, nom du produit
+  « Regulatory AI Chatbot » / « Regulatory Chatbot » en sidebar, barre du haut, login/signup). Inchangés
+  exprès : la route `/copilot`, la route backend `/api/copilot/ask`, les noms de code/fichiers. Lint + tsc
+  + 155 tests OK. **Non committé, pas encore sur `production`** (Vercel ne le verra qu'après merge).
+
+### 2026-12-17 (2) — réponse de Francis (« RE: Compliance application », 17/12)
+- **Carte des impacts « par procédure »** (demande : « sur cette procédure, que dois-je valider ? », en
+  gardant la carte par régulation) : bascule « Par régulation / Par procédure » sur la carte du tableau
+  de bord. Frontend seul — même réponse inversée dans `RegulationMindmap` (prop `by`), Procédure →
+  Régulation → Exigence, racine = `procedure_id` + nombre de constats en attente ; procédures sans
+  constat en attente masquées (même règle que les régulations entièrement traitées). Limite connue :
+  la racine n'affiche que l'id de procédure (pas de `procedure_title` dans la carte, déjà le cas).
+  Lint + tsc + 156 tests OK ; vérifié à l'écran sur un backend local (copie de
+  `.local/backend-dev.sqlite` dans le scratchpad, schéma complété — l'original n'est pas modifié).
+  **Non committé, pas encore sur `production`.**
+- **« OVH API key » — corrigé le 2026-12-17** : c'était `OPENROUTER_API_KEY` dans `backend/.env` du VPS
+  OVH (`51.255.193.113`, chargé par `uvicorn --env-file backend/.env` sous pm2) — l'ancienne clé (401).
+  Clé de Railway (`france-bank / production`) recopiée par la CLI `railway` → ssh, sans passer en clair
+  (vérifiée 200 chez OpenRouter avant écriture), sauvegarde `backend/.env.bak-20261217-135955`,
+  `pm2 restart ia-backend` (env pm2 conservé : SECRET_KEY, CORS, DATABASE_URL). `CHAT_BOT_KEY` du VPS
+  était déjà valide. Accès SSH par clé ajouté par Hoang (`id_ed25519_vps`).
+  **Le VPS utilise déjà la même base Neon que Railway** (vérifié : 9 régulations, 283 exigences, compte
+  admin de Francis, nom de Marie corrigé) et tourne sur `a42d460` comme `production` — un cron toutes les
+  3 min y lance `.local/deploy-vps.sh` (mise à jour depuis `main`, à confirmer). La SQLite du VPS n'est
+  plus utilisée depuis le 06/10.
