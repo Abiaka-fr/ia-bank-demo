@@ -1,7 +1,7 @@
 {
   "app": {
-    "name": "IA Bank — Regulatory AI Copilot",
-    "shortName": "Regulatory Copilot",
+    "name": "IA Bank — Regulatory AI Chatbot",
+    "shortName": "Regulatory Chatbot",
     "tagline": "Compliance decision support — human validation required",
     "demoCorpus": "Fictional demonstration corpus"
   },
@@ -35,7 +35,7 @@
     "dashboard": "Dashboard",
     "regulations": "Regulatory analysis",
     "procedures": "Procedures",
-    "copilot": "Copilot",
+    "copilot": "Chatbot",
     "users": "Users",
     "knowledgeBase": "Knowledge Base",
     "toggleSidebar": "Show or hide navigation"
@@ -179,7 +179,7 @@
     "requirement": "Requirement"
   },
   "copilot": {
-    "title": "Copilot",
+    "title": "Chatbot",
     "subtitle": "Conversational assistant grounded in the indexed corpus",
     "inputLabel": "Your question",
     "placeholder": "Ask about regulations, requirements or internal procedures…",
@@ -195,7 +195,7 @@
     "evidenceHeading": "Cited evidence",
     "noEvidence": "No evidence was found in the indexed corpus.",
     "disclaimer": "AI-generated answer from the indexed corpus — expert validation required.",
-    "error": "The Copilot could not answer.",
+    "error": "The Chatbot could not answer.",
     "newConversation": "New conversation",
     "history": "History",
     "noHistory": "No conversations yet"
@@ -212,7 +212,7 @@
     "notFoundPageBody": "This page does not exist or has moved."
   },
   "login": {
-    "productName": "IA Bank — Regulatory AI Copilot",
+    "productName": "IA Bank — Regulatory AI Chatbot",
     "title": "Sign in",
     "subtitle": "Access the compliance review workspace.",
     "email": "Email address",
@@ -225,7 +225,7 @@
     "createAccount": "Create an account"
   },
   "signup": {
-    "productName": "IA Bank — Regulatory AI Copilot",
+    "productName": "IA Bank — Regulatory AI Chatbot",
     "title": "Create an account",
     "subtitle": "Join the compliance review workspace.",
     "fullName": "Full name",
@@ -448,6 +448,12 @@
     "nothingToReview": "No finding to handle"
   },
   "mindmap": {
+    "subtitleProcedure": "Internal procedure → regulation → requirement to review. Click an item to open it.",
+    "viewLabel": "Impact map view",
+    "viewByRegulation": "By regulation",
+    "viewByProcedure": "By procedure",
+    "pendingCount": "{count, plural, =0 {No finding pending} one {# finding pending review} other {# findings pending review}}",
+    "emptyProcedures": "No internal procedure has a finding pending review.",
     "title": "Impact map",
     "subtitle": "Regulation → requirement → internal procedure. Click an item to open it.",
     "empty": "No regulation in the indexed corpus.",

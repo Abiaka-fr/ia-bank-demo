@@ -37,6 +37,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useRouter } from "@/i18n/navigation";
 import { fetchPortfolioSummary, fetchRegulationMap } from "@/lib/api/dashboard";
 import { queryKeys } from "@/lib/api/query-keys";
@@ -54,6 +55,7 @@ export function PortfolioDashboardView() {
   const regulationsT = useTranslations("regulations");
   const router = useRouter();
   const [page, setPage] = useState(1);
+  const [mapBy, setMapBy] = useState<"regulation" | "procedure">("regulation");
 
   const { data, isPending, isError, error, refetch } = useQuery({
     queryKey: queryKeys.portfolioSummary(),
@@ -230,12 +232,25 @@ export function PortfolioDashboardView() {
       </section>
 
       <Card>
-        <CardHeader>
-          <CardTitle className="text-base">{mindmapT("title")}</CardTitle>
-          <p className="text-sm text-muted-foreground">{mindmapT("subtitle")}</p>
+        <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1.5">
+            <CardTitle className="text-base">{mindmapT("title")}</CardTitle>
+            <p className="text-sm text-muted-foreground">
+              {mindmapT(mapBy === "procedure" ? "subtitleProcedure" : "subtitle")}
+            </p>
+          </div>
+          <Tabs
+            value={mapBy}
+            onValueChange={(value) => setMapBy(value as "regulation" | "procedure")}
+          >
+            <TabsList aria-label={mindmapT("viewLabel")}>
+              <TabsTrigger value="regulation">{mindmapT("viewByRegulation")}</TabsTrigger>
+              <TabsTrigger value="procedure">{mindmapT("viewByProcedure")}</TabsTrigger>
+            </TabsList>
+          </Tabs>
         </CardHeader>
         <CardContent className="space-y-3">
-          <RegulationMindmap />
+          <RegulationMindmap by={mapBy} />
           <MindmapLegend />
         </CardContent>
       </Card>

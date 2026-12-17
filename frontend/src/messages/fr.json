@@ -1,7 +1,7 @@
 {
   "app": {
-    "name": "IA Bank — Regulatory AI Copilot",
-    "shortName": "Regulatory Copilot",
+    "name": "IA Bank — Regulatory AI Chatbot",
+    "shortName": "Regulatory Chatbot",
     "tagline": "Aide à la décision conformité — validation humaine requise",
     "demoCorpus": "Corpus de démonstration fictif"
   },
@@ -35,7 +35,7 @@
     "dashboard": "Tableau de bord",
     "regulations": "Analyse réglementaire",
     "procedures": "Procédures",
-    "copilot": "Copilot",
+    "copilot": "Chatbot",
     "users": "Utilisateurs",
     "knowledgeBase": "Base de connaissances",
     "toggleSidebar": "Afficher ou masquer la navigation"
@@ -179,7 +179,7 @@
     "requirement": "Exigence"
   },
   "copilot": {
-    "title": "Copilot",
+    "title": "Chatbot",
     "subtitle": "Assistant conversationnel adossé au corpus indexé",
     "inputLabel": "Votre question",
     "placeholder": "Posez une question sur les régulations, les exigences ou les procédures internes…",
@@ -195,7 +195,7 @@
     "evidenceHeading": "Preuves citées",
     "noEvidence": "Aucune preuve n'a été trouvée dans le corpus indexé.",
     "disclaimer": "Réponse générée par l'IA à partir du corpus indexé — validation par un expert requise.",
-    "error": "Le Copilot n'a pas pu répondre.",
+    "error": "Le Chatbot n'a pas pu répondre.",
     "newConversation": "Nouvelle conversation",
     "history": "Historique",
     "noHistory": "Aucune conversation pour l'instant"
@@ -212,7 +212,7 @@
     "notFoundPageBody": "Cette page n'existe pas ou a été déplacée."
   },
   "login": {
-    "productName": "IA Bank — Regulatory AI Copilot",
+    "productName": "IA Bank — Regulatory AI Chatbot",
     "title": "Se connecter",
     "subtitle": "Accédez à l'espace de revue de conformité.",
     "email": "Adresse e-mail",
@@ -225,7 +225,7 @@
     "createAccount": "Créer un compte"
   },
   "signup": {
-    "productName": "IA Bank — Regulatory AI Copilot",
+    "productName": "IA Bank — Regulatory AI Chatbot",
     "title": "Créer un compte",
     "subtitle": "Rejoignez l'espace de revue de conformité.",
     "fullName": "Nom complet",
@@ -448,6 +448,12 @@
     "nothingToReview": "Aucun constat à traiter"
   },
   "mindmap": {
+    "subtitleProcedure": "Procédure interne → régulation → exigence à revoir. Cliquer sur un élément pour l'ouvrir.",
+    "viewLabel": "Vue de la carte des impacts",
+    "viewByRegulation": "Par régulation",
+    "viewByProcedure": "Par procédure",
+    "pendingCount": "{count, plural, =0 {Aucun constat en attente} one {# constat en attente de revue} other {# constats en attente de revue}}",
+    "emptyProcedures": "Aucune procédure interne n'a de constat en attente de revue.",
     "title": "Carte des impacts",
     "subtitle": "Régulation → exigence → procédure interne. Cliquer sur un élément pour l'ouvrir.",
     "empty": "Aucune régulation dans le corpus indexé.",

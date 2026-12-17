@@ -41,6 +41,7 @@ const REGULATIONS_PER_PAGE = 5;
  */
 export function RegulationMindmap({
   regulationId,
+  by = "regulation",
 }: {
   /**
    * Régulation unique (onglet « Vue d'ensemble » d'une régulation) : pas de
@@ -51,6 +52,12 @@ export function RegulationMindmap({
    * procédures (retour de démo du 2026-10-07 : la carte entière était trop longue).
    */
   regulationId?: string;
+  /**
+   * Racine de la carte (demande Francis 2026-12-17) : `procedure` inverse la même
+   * réponse en Procédure → Régulation → Exigence, pour voir ce qui reste à valider sur
+   * une procédure. Mode portefeuille seulement ; ignoré avec `regulationId`.
+   */
+  by?: "regulation" | "procedure";
 }) {
   const t = useTranslations("mindmap");
   const locale = useLocale();
@@ -74,66 +81,122 @@ export function RegulationMindmap({
   if (isPending) return <LoadingState rows={4} />;
   if (isError) return <ErrorState error={error} onRetry={() => void refetch()} />;
 
-  const scoped = regulationId
-    ? data.filter((regulation) => regulation.regulation_id === regulationId)
-    : data.filter((regulation) => !isMapNodeFullyHandled(regulation));
+  const assessmentOf = new Map<string, Assessment>();
+  const requirementHref = (regulationId: string, requirementId: string) =>
+    `/regulations/${regulationId}?tab=requirements&focus=${requirementId}`;
 
-  if (!scoped.length) return <EmptyState message={t("empty")} />;
+  const regulationRoot = (regulation: RegulationMapNode): MindmapInput => ({
+    id: regulation.regulation_id,
+    label: regulation.title,
+    sublabel: regulation.regulation_id,
+    href: `/regulations/${regulation.regulation_id}`,
+    children: regulation.requirements.map((requirement) => ({
+      id: requirement.requirement_id,
+      label: requirement.requirement_id,
+      // Phase 6 § 2.1 (retour Francis : « I have just the ID number ») —
+      // `normalized_requirement` existe déjà dans la réponse API mais n'était
+      // jamais affiché ; `source_reference` passe en tooltip plutôt que de
+      // disparaître (pas de 3e ligne disponible dans la largeur de colonne).
+      sublabel: pickLocalizedText(
+        locale,
+        requirement.normalized_requirement,
+        requirement.normalized_requirement_fr,
+      ),
+      tooltip: requirement.source_reference,
+      href: requirementHref(regulation.regulation_id, requirement.requirement_id),
+      children: requirement.procedures.map((procedure) => {
+        assessmentOf.set(procedure.finding_id, procedure.assessment);
+        return {
+          id: procedure.finding_id,
+          label:
+            procedure.procedure_id ?? assessmentLabels("NO_RELEVANT_PROCEDURE"),
+          sublabel: statusLabels(procedure.human_status),
+          // Phase 6 § 2.1 : `RegulationMapProcedure` n'a vraiment aucun titre côté
+          // contrat (contrairement à l'exigence ci-dessus) — signalé au lieu d'être
+          // caché. Seulement quand une procédure existe : `NO_RELEVANT_PROCEDURE`
+          // n'a pas de titre à attendre, ce n'est pas une donnée manquante.
+          awaitingBackendField: procedure.procedure_id
+            ? "RegulationMapProcedure.procedure_title"
+            : undefined,
+          href: requirementHref(regulation.regulation_id, requirement.requirement_id),
+        };
+      }),
+    })),
+  });
+
+  // Procédure → Régulation → Exigence : la même réponse, inversée. Les couples sans
+  // procédure (`NO_RELEVANT_PROCEDURE`) n'ont pas de racine ici et restent visibles
+  // dans la vue par régulation. Masquée comme une régulation : tout traité = cachée.
+  const procedureRoots = (): MindmapInput[] => {
+    const byProcedure = new Map<string, Map<string, MindmapInput>>();
+    const pending = new Map<string, number>();
+    for (const regulation of data) {
+      for (const requirement of regulation.requirements) {
+        for (const finding of requirement.procedures) {
+          const procedureId = finding.procedure_id;
+          if (!procedureId) continue;
+          assessmentOf.set(finding.finding_id, finding.assessment);
+          if (finding.human_status === "PENDING")
+            pending.set(procedureId, (pending.get(procedureId) ?? 0) + 1);
+          const regulations = byProcedure.get(procedureId) ?? new Map();
+          byProcedure.set(procedureId, regulations);
+          const branch: MindmapInput = regulations.get(regulation.regulation_id) ?? {
+            // Une régulation apparaît sous plusieurs procédures : id préfixé pour rester unique.
+            id: `${procedureId}/${regulation.regulation_id}`,
+            label: regulation.title,
+            sublabel: regulation.regulation_id,
+            href: `/regulations/${regulation.regulation_id}`,
+            children: [],
+          };
+          regulations.set(regulation.regulation_id, branch);
+          branch.children!.push({
+            id: finding.finding_id,
+            label: pickLocalizedText(
+              locale,
+              requirement.normalized_requirement,
+              requirement.normalized_requirement_fr,
+            ),
+            sublabel: statusLabels(finding.human_status),
+            tooltip: `${requirement.requirement_id} — ${requirement.source_reference}`,
+            href: requirementHref(regulation.regulation_id, requirement.requirement_id),
+          });
+        }
+      }
+    }
+    return [...byProcedure]
+      .filter(([procedureId]) => pending.has(procedureId))
+      .map(([procedureId, regulations]) => ({
+        id: procedureId,
+        label: procedureId,
+        sublabel: t("pendingCount", { count: pending.get(procedureId) ?? 0 }),
+        children: [...regulations.values()],
+      }));
+  };
+
+  const procedureFirst = by === "procedure" && !regulationId;
+  const scoped: MindmapInput[] = procedureFirst
+    ? procedureRoots()
+    : regulationId
+      ? data
+          .filter((regulation) => regulation.regulation_id === regulationId)
+          .map(regulationRoot)
+      : data.filter((regulation) => !isMapNodeFullyHandled(regulation)).map(regulationRoot);
+
+  if (!scoped.length)
+    return <EmptyState message={t(procedureFirst ? "emptyProcedures" : "empty")} />;
 
   const pageCount = regulationId
     ? 1
     : Math.max(1, Math.ceil(scoped.length / REGULATIONS_PER_PAGE));
   const currentPage = Math.min(page, pageCount);
-  const visible = regulationId
-    ? scoped
-    : scoped.slice(
-        (currentPage - 1) * REGULATIONS_PER_PAGE,
-        currentPage * REGULATIONS_PER_PAGE,
-      );
-
-  const assessmentOf = new Map<string, Assessment>();
-
-  const roots: MindmapInput[] = visible.map(
-    (regulation: RegulationMapNode, index) => ({
-      id: regulation.regulation_id,
-      label: regulation.title,
-      sublabel: regulation.regulation_id,
-      href: `/regulations/${regulation.regulation_id}`,
-      colorIndex: index,
-      children: regulation.requirements.map((requirement) => ({
-        id: requirement.requirement_id,
-        label: requirement.requirement_id,
-        // Phase 6 § 2.1 (retour Francis : « I have just the ID number ») —
-        // `normalized_requirement` existe déjà dans la réponse API mais n'était
-        // jamais affiché ; `source_reference` passe en tooltip plutôt que de
-        // disparaître (pas de 3e ligne disponible dans la largeur de colonne).
-        sublabel: pickLocalizedText(
-          locale,
-          requirement.normalized_requirement,
-          requirement.normalized_requirement_fr,
-        ),
-        tooltip: requirement.source_reference,
-        href: `/regulations/${regulation.regulation_id}?tab=requirements&focus=${requirement.requirement_id}`,
-        children: requirement.procedures.map((procedure) => {
-          assessmentOf.set(procedure.finding_id, procedure.assessment);
-          return {
-            id: procedure.finding_id,
-            label:
-              procedure.procedure_id ?? assessmentLabels("NO_RELEVANT_PROCEDURE"),
-            sublabel: statusLabels(procedure.human_status),
-            // Phase 6 § 2.1 : `RegulationMapProcedure` n'a vraiment aucun titre côté
-            // contrat (contrairement à l'exigence ci-dessus) — signalé au lieu d'être
-            // caché. Seulement quand une procédure existe : `NO_RELEVANT_PROCEDURE`
-            // n'a pas de titre à attendre, ce n'est pas une donnée manquante.
-            awaitingBackendField: procedure.procedure_id
-              ? "RegulationMapProcedure.procedure_title"
-              : undefined,
-            href: `/regulations/${regulation.regulation_id}?tab=requirements&focus=${requirement.requirement_id}`,
-          };
-        }),
-      })),
-    }),
-  );
+  const roots = (
+    regulationId
+      ? scoped
+      : scoped.slice(
+          (currentPage - 1) * REGULATIONS_PER_PAGE,
+          currentPage * REGULATIONS_PER_PAGE,
+        )
+  ).map((root, index) => ({ ...root, colorIndex: index }));
 
   // Mode portefeuille : une régulation qui a des exigences devient repliable. Son clic
   // déplie au lieu de naviguer — elle reste accessible par ses exigences et par le

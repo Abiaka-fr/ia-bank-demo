@@ -58,4 +58,15 @@ describe("RegulationMindmap", () => {
     expect(screen.getByText("PROC-1")).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
+  it("vue par procédure : la procédure en racine, un clic déplie régulation et exigence", async () => {
+    renderWithProviders(<RegulationMindmap by="procedure" />);
+
+    const procedure = await screen.findByRole("button", { name: /PROC-1/ });
+    expect(procedure).toHaveTextContent("1 constat en attente de revue");
+    expect(screen.queryByText("Régulation test")).not.toBeInTheDocument();
+
+    fireEvent.click(procedure);
+    expect(screen.getByText("Régulation test")).toBeInTheDocument();
+    expect(screen.getByText("Exigence test")).toBeInTheDocument();
+  });
 });
