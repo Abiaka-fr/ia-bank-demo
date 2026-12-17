@@ -90,7 +90,9 @@ class LLMClient:
             "messages": messages,
             "temperature": 0,
             "reasoning": {"enabled": reasoning},
-            "max_tokens": 10000,  # Limit output to prevent excessive token usage
+            # Counts reasoning tokens too; 10000 truncated the JSON of dense regulation chunks.
+            # Model ceiling is 65536 (gpt-oss-safeguard-20b on OpenRouter).
+            "max_tokens": 32000,
         }
 
         # First attempt (with rate limit retries)
