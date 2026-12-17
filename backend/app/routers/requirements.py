@@ -396,6 +396,7 @@ def process_extraction_job(
         # waiting on that lock then extracted the same chunk a second time.
         job.status = "COMPLETED"
         job.extracted_requirement_ids = json.dumps(created_req_ids)
+        job.error_message = None  # a retried job must not keep the previous failure
         db.commit()
 
         logger.info(f"✅ Job {job_id} completed: extracted {len(created_req_ids)} requirements")
