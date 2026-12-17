@@ -142,11 +142,15 @@ def test_processing_a_job_stores_requirements_and_status_together(db, monkeypatc
         staticmethod(lambda chunk: (chunk.chunk_no, [extracted], None)),
     )
     job = extract_requirements(ExtractRequirementsRequest(document_id="REG-T"), USER, db).jobs[0]
+    stored = db.get(ExtractionJob, job.job_id)
+    stored.status, stored.error_message = "FAILED", "401 Unauthorized"  # a retry after a failure
+    db.commit()
 
     result = process_extraction_job(job.job_id, USER, db)
 
     assert result.status == "COMPLETED" and len(result.extracted_requirement_ids) == 1
-    assert db.get(ExtractionJob, job.job_id).status == "COMPLETED"
+    stored = db.get(ExtractionJob, job.job_id)
+    assert stored.status == "COMPLETED" and stored.error_message is None
     with pytest.raises(HTTPException) as error:  # never extracted twice
         process_extraction_job(job.job_id, USER, db)
     assert error.value.status_code == 400
