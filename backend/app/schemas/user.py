@@ -11,7 +11,7 @@ class UserCreate(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8)
     full_name: str | None = None
-    # No `role`: a new account is always COMPLIANCE_OFFICER; an administrator changes it
+    # No `role`: a new account is always AUDITOR (read-only); an administrator changes it
     # afterwards (PUT /api/users/{user_id}/role).
 
     @field_validator("password")

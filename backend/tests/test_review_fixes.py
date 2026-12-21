@@ -211,11 +211,15 @@ def test_escalation_is_recorded_in_the_procedure_history(db):
 
 # --- accounts and roles ----------------------------------------------------------------------
 
-def test_signup_always_creates_a_compliance_officer(db):
+def test_signup_always_creates_a_read_only_account(db):
     payload = UserCreate.model_validate(
         {"email": "new@iabank.fr", "password": "long-enough", "role": "COMPLIANCE_ADMIN"}
     )
-    assert signup(payload, db).user.role == "COMPLIANCE_OFFICER"
+    user = signup(payload, db).user
+    assert user.role == "AUDITOR"
+    with pytest.raises(HTTPException) as error:
+        require_writer(user)
+    assert error.value.status_code == 403
 
 
 def test_password_longer_than_bcrypt_accepts_is_rejected_not_crashed():

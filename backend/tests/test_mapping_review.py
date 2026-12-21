@@ -68,11 +68,27 @@ def test_accept_creates_new_procedure_version(db):
     contents = {c.chunk_no: c.content for c in new_version.chunks}
     assert contents == {1: "Applies to all clients.", 2: "Reviewed every six months."}
 
-    # Accepting again, even after another decision in between, must not apply twice.
-    decide(db, "ACCEPT")
-    decide(db, "REJECT")
+    # Accepting again must not apply twice.
     decide(db, "ACCEPT")
     assert db.get(Document, "INT-T-001").current_version == "2.0"
+
+
+@pytest.mark.parametrize("status", ["REJECT", "PENDING_REVIEW", "ESCALATE"])
+def test_accept_is_final_once_the_procedure_was_modified(db, status):
+    decide(db, "ACCEPT")
+    with pytest.raises(HTTPException) as error:
+        decide(db, status, assignee="USR-SENIOR")
+    assert error.value.status_code == 409
+    assert db.get(RequirementProcedureMap, "MAP-T-1").human_status == "ACCEPT"
+    assert db.get(Document, "INT-T-001").assignee == "USR-UPLOADER"
+
+
+@pytest.mark.parametrize("modifications", [None, [], "[]"])
+def test_accept_without_modification_can_be_changed(db, modifications):
+    db.get(RequirementProcedureMap, "MAP-T-1").suggested_modifications = modifications
+    db.commit()
+    decide(db, "ACCEPT")
+    assert decide(db, "REJECT").human_status == "REJECT"
 
 
 def test_accept_fails_when_procedure_text_changed(db):

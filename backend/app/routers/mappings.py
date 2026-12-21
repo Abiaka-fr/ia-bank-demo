@@ -432,6 +432,7 @@ def update_mapping_human_status(
     - `ACCEPT` — Approved by human reviewer; the mapping's `suggested_modifications` are
       applied to the procedure as a new version (documents.current_version bumped).
       409 if the procedure text no longer contains the original text.
+      Final once modifications were applied: any other status then returns 409.
     - `REJECT` — Rejected by human reviewer (status only)
 
     **Example URLs:**
@@ -452,6 +453,20 @@ def update_mapping_human_status(
     mapping = db.get(RequirementProcedureMap, mapping_id)
     if mapping is None:
         raise HTTPException(status_code=404, detail="Mapping not found")
+
+    # Accepting wrote the modifications into the procedure and nothing takes them out again:
+    # another status would contradict the procedure's text.
+    if (
+        mapping.human_status == HumanStatusEnum.ACCEPT
+        and payload.human_status != HumanStatusEnum.ACCEPT
+        # Parsed: the column can hold the JSON string "[]" on Postgres.
+        and MappingRead.model_validate(mapping).suggested_modifications
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="Finding already accepted: its modifications are in the procedure, "
+            "so the decision can no longer be changed",
+        )
 
     new_version_id = None
     if payload.human_status == HumanStatusEnum.ESCALATE:
