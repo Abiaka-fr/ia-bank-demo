@@ -13,6 +13,7 @@ import { HumanStatusBadge } from "@/components/features/human-status-badge";
 import { ImpactedProcedureSummary } from "@/components/features/impacted-procedure-summary";
 import { ReviewProgressBar } from "@/components/features/review-progress";
 import { Button } from "@/components/ui/button";
+import { Link } from "@/i18n/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
@@ -34,12 +35,14 @@ import { pickLocalizedText } from "@/lib/localized-text";
 import { highlightSegments } from "@/lib/evidence-match";
 import { adaptRequirementEvidenceToEvidenceRef } from "@/lib/api/backend/adapt";
 import { analyzeMappings, fetchRegulation } from "@/lib/api/regulations";
+import { fetchProcedures } from "@/lib/api/procedures";
 import { notifyOtherTabs } from "@/lib/api/cross-tab";
 import { queryKeys } from "@/lib/api/query-keys";
 import { openInNewTabWithSession } from "@/lib/open-in-new-tab";
 import type { Finding, Requirement } from "@/types/api";
 
 const ALL_DOMAINS = "ALL";
+type AnalysisFilter = "ALL" | "TO_ANALYZE" | "ANALYZED";
 
 // Référence stable (hors composant) : React ne la rappelle qu'au montage du `<mark>`,
 // donc un re-rendu ne ramène pas l'utilisateur au surlignage pendant qu'il lit ailleurs.
@@ -59,15 +62,18 @@ const scrollToMark = (element: HTMLElement | null) => {
  */
 export function RequirementsTab({
   requirements,
-  findings,
+  findings: allFindings,
   regulationId,
   focus,
+  procedureId,
   findingsLoaded,
 }: {
   requirements: readonly Requirement[];
   findings: readonly Finding[];
   regulationId: string;
   focus?: string | null;
+  /** Procédure choisie (`?procedure=`) : seuls ses constats comptent, « à analyser » compris. */
+  procedureId?: string | null;
   /** Faux tant que les constats chargent (ou en erreur) : « aucun constat » n'est pas encore sûr. */
   findingsLoaded: boolean;
 }) {
@@ -80,11 +86,28 @@ export function RequirementsTab({
 
   const [search, setSearch] = useState("");
   const [domain, setDomain] = useState<string>(ALL_DOMAINS);
+  const [analysis, setAnalysis] = useState<AnalysisFilter>(procedureId ? "TO_ANALYZE" : "ALL");
   const [expandedFindings, setExpandedFindings] = useState<Set<string>>(
     () => new Set(focus ? [focus] : []),
   );
   const [selectedRequirementId, setSelectedRequirementId] = useState<string | null>(null);
   const [analyzingRequirementId, setAnalyzingRequirementId] = useState<string | null>(null);
+
+  const proceduresQuery = useQuery({
+    queryKey: queryKeys.procedures(),
+    queryFn: fetchProcedures,
+    enabled: !!procedureId,
+  });
+  // NO_RELEVANT_PROCEDURE : exigence sans aucun constat réel, donc encore à analyser.
+  const findings = useMemo(
+    () =>
+      allFindings.filter(
+        (finding) =>
+          finding.assessment !== "NO_RELEVANT_PROCEDURE" &&
+          (!procedureId || finding.procedure_id === procedureId),
+      ),
+    [allFindings, procedureId],
+  );
 
   const selectedReq = requirements.find((req) => req.requirement_id === selectedRequirementId);
 
@@ -141,6 +164,7 @@ export function RequirementsTab({
 
   const visibleRequirements = useMemo(() => {
     const query = search.trim().toLowerCase();
+    const analyzedIds = new Set(findings.map((finding) => finding.requirement_id));
     return requirements.filter((requirement) => {
       const matchesDomain =
         domain === ALL_DOMAINS || requirement.domain.includes(domain);
@@ -154,14 +178,36 @@ export function RequirementsTab({
           requirement.source_text,
           requirement.source_text_fr ?? "",
         ].some((field) => field.toLowerCase().includes(query));
-      return matchesDomain && matchesQuery;
+      const matchesAnalysis =
+        analysis === "ALL" ||
+        !findingsLoaded ||
+        analyzedIds.has(requirement.requirement_id) === (analysis === "ANALYZED");
+      return matchesDomain && matchesQuery && matchesAnalysis;
     });
-  }, [requirements, search, domain]);
+  }, [requirements, search, domain, analysis, findings, findingsLoaded]);
 
-  const hasActiveFilter = search.trim() !== "" || domain !== ALL_DOMAINS;
+  const hasActiveFilter = 
+    search.trim() !== "" || domain !== ALL_DOMAINS || analysis !== "ALL";
 
   return (
     <div className="space-y-3">
+      {procedureId ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card p-3 text-sm">
+          <span>
+            {t("procedureScope", {
+              procedure:
+                proceduresQuery.data?.find((item) => item.document_id === procedureId)?.title ??
+                procedureId,
+            })}
+          </span>
+          <Link
+            href={`/regulations?procedure=${encodeURIComponent(procedureId)}`}
+            className="text-xs underline underline-offset-2"
+          >
+            {t("procedureScopeBack")}
+          </Link>
+        </div>
+      ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative w-full max-w-xs">
           <Search
@@ -193,6 +239,19 @@ export function RequirementsTab({
           </SelectContent>
         </Select>
 
+        <Select value={analysis} onValueChange={(value) => setAnalysis(value as AnalysisFilter)}>
+          <SelectTrigger size="sm" aria-label={t("filterAnalysis")} className="w-56">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="ALL">
+              {t("filterAnalysis")}: {t("filterAnalysisAll")}
+            </SelectItem>
+            <SelectItem value="TO_ANALYZE">{t("filterAnalysisToAnalyze")}</SelectItem>
+            <SelectItem value="ANALYZED">{t("filterAnalysisAnalyzed")}</SelectItem>
+          </SelectContent>
+        </Select>
+
         {hasActiveFilter ? (
           <span className="text-xs text-muted-foreground">
             {t("searchResultsCount", { count: visibleRequirements.length })}
@@ -206,11 +265,8 @@ export function RequirementsTab({
 
       {visibleRequirements.map((requirement) => {
         // Une exigence peut porter plusieurs constats (un par procédure touchée).
-        // Exclude NO_RELEVANT_PROCEDURE findings as they are not real findings
         const related = findings.filter(
-          (finding) =>
-            finding.requirement_id === requirement.requirement_id &&
-            finding.assessment !== "NO_RELEVANT_PROCEDURE",
+          (finding) => finding.requirement_id === requirement.requirement_id,
         );
 
         const counts = humanStatusValues.map((human_status) => ({

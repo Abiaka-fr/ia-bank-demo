@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { matchesDocumentFilters, NO_DOCUMENT_FILTER } from "./document-filters";
+import { matchesDocumentFilters, NO_DOCUMENT_FILTER, sharesDomain } from "./document-filters";
+
+describe("sharesDomain", () => {
+  it("lie une régulation à une procédure par un domaine commun", () => {
+    expect(sharesDomain({ domain: ["KYC", "DORA"] }, { domain: ["DORA"] })).toBe(true);
+    expect(sharesDomain({ domain: ["KYC"] }, { domain: ["DORA"] })).toBe(false);
+    expect(sharesDomain({ domain: [] }, { domain: [] })).toBe(false);
+  });
+});
 
 describe("matchesDocumentFilters", () => {
   const kyc = { domain: ["KYC", "AML/CFT"], assignee_id: "USR-1" };

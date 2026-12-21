@@ -31,6 +31,17 @@ export function matchesDocumentFilters(
   return matchesDomain && matchesAssignee;
 }
 
+/**
+ * Régulation liée à une procédure = au moins un domaine en commun : c'est le critère du
+ * backend pour choisir les procédures à analyser (`POST /api/mappings/analyze`).
+ */
+export function sharesDomain(
+  a: Pick<FilterableDocument, "domain">,
+  b: Pick<FilterableDocument, "domain">,
+): boolean {
+  return a.domain.some((domain) => b.domain.includes(domain));
+}
+
 /** Filtres Domaine + Personne en charge, partagés par les listes régulations et procédures. */
 export function DocumentFilters({
   documents,

@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Search, Trash2, UserRoundCheck } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -11,6 +12,7 @@ import {
   DocumentFilters,
   matchesDocumentFilters,
   NO_DOCUMENT_FILTER,
+  sharesDomain,
 } from "@/components/features/document-filters";
 import { DocumentStatusBadge } from "@/components/features/document-status-badge";
 import { ReviewProgressBar } from "@/components/features/review-progress";
@@ -37,8 +39,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Link } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 import { fetchPortfolioSummary } from "@/lib/api/dashboard";
+import { fetchProcedures } from "@/lib/api/procedures";
 import { notifyOtherTabs } from "@/lib/api/cross-tab";
 import { queryKeys } from "@/lib/api/query-keys";
 import { formatDateDDMMYYYY, formatLocalDate } from "@/lib/format-date";
@@ -53,6 +56,7 @@ import { useSession } from "@/components/providers/session-provider";
 import { accessProfileForUser, canUploadRegulations } from "@/lib/access-profile";
 
 const ALL_AUTHORITIES = "ALL";
+const ALL_PROCEDURES = "ALL";
 type SortOrder = "newest" | "oldest" | "title";
 
 export function RegulationsView() {
@@ -73,6 +77,15 @@ export function RegulationsView() {
     queryKey: queryKeys.regulations(),
     queryFn: fetchRegulations,
   });
+
+  const proceduresQuery = useQuery({
+    queryKey: queryKeys.procedures(),
+    queryFn: fetchProcedures,
+  });
+  // Dans l'URL, pas en état local : la sélection survit au retour depuis une régulation.
+  const router = useRouter();
+  const procedureId = useSearchParams().get("procedure") ?? ALL_PROCEDURES;
+  const procedure = proceduresQuery.data?.find((item) => item.document_id === procedureId);
 
   // Les compteurs des cartes viennent du même agrégat que le dashboard : une seule
   // requête plutôt qu'un `summary` par carte.
@@ -122,7 +135,13 @@ export function RegulationsView() {
         reg.document_id.toLowerCase().includes(query);
       const matchesAuthority =
         authority === ALL_AUTHORITIES || reg.authority_or_owner === authority;
-      return matchesSearch && matchesAuthority && matchesDocumentFilters(reg, filters);
+      const matchesProcedure = !procedure || sharesDomain(reg, procedure);
+      return (
+        matchesSearch &&
+        matchesAuthority &&
+        matchesProcedure &&
+        matchesDocumentFilters(reg, filters)
+      );
     });
     // Comparaison inversée pour "newest" : la date la plus récente en premier.
     // Date d'import : `uploaded_at` (mock) ou `created_at` (backend réel, qui n'a pas
@@ -134,7 +153,7 @@ export function RegulationsView() {
       const dateB = b.uploaded_at ?? b.created_at ?? "";
       return sort === "newest" ? dateB.localeCompare(dateA) : dateA.localeCompare(dateB);
     });
-  }, [regulationsQuery.data, search, authority, sort, filters]);
+  }, [regulationsQuery.data, search, authority, sort, filters, procedure]);
 
   if (regulationsQuery.isPending) return <LoadingState rows={3} />;
   if (regulationsQuery.isError) {
@@ -167,6 +186,32 @@ export function RegulationsView() {
             className="pl-8"
           />
         </div>
+
+        <Select
+          value={procedure ? procedureId : ALL_PROCEDURES}
+          onValueChange={(value) =>
+            router.replace(
+              value === ALL_PROCEDURES
+                ? "/regulations"
+                : `/regulations?procedure=${encodeURIComponent(value)}`,
+              { scroll: false },
+            )
+          }
+        >
+          <SelectTrigger size="sm" aria-label={t("filterProcedure")} className="w-72">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL_PROCEDURES}>
+              {t("filterProcedure")}: {t("filterAllProcedures")}
+            </SelectItem>
+            {(proceduresQuery.data ?? []).map((item) => (
+              <SelectItem key={item.document_id} value={item.document_id}>
+                {item.title}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
 
         <Select value={authority} onValueChange={setAuthority}>
           <SelectTrigger size="sm" aria-label={t("filterAuthority")} className="w-56">
@@ -201,6 +246,12 @@ export function RegulationsView() {
           onChange={setFilters}
         />
       </div>
+
+      {procedure ? (
+        <p className="text-sm text-muted-foreground">
+          {t("procedureScopeHint", { count: visibleRegulations.length })}
+        </p>
+      ) : null}
 
       {visibleRegulations.length === 0 ? (
         <EmptyState message={t("filterNoResults")} />
@@ -248,7 +299,11 @@ export function RegulationsView() {
               </div>
               <CardTitle className="text-base leading-snug wrap-anywhere">
                 <Link
-                  href={`/regulations/${regulation.document_id}`}
+                  href={
+                    procedure
+                      ? `/regulations/${regulation.document_id}?tab=requirements&procedure=${encodeURIComponent(procedureId)}`
+                      : `/regulations/${regulation.document_id}`
+                  }
                   className="after:absolute after:inset-0 after:rounded-xl hover:underline focus:outline-none"
                 >
                   {regulation.title}

@@ -31,6 +31,8 @@ export function useRegulationTab(fallback: RegulationTab) {
   const requested = searchParams.get("tab");
   const tab: RegulationTab = isRegulationTab(requested) ? requested : fallback;
   const focus = searchParams.get("focus");
+  // Procédure choisie dans la liste des régulations : restreint l'onglet Exigences à elle.
+  const procedureId = searchParams.get("procedure");
 
   function setTab(next: string) {
     const params = new URLSearchParams(searchParams.toString());
@@ -40,5 +42,5 @@ export function useRegulationTab(fallback: RegulationTab) {
     router.replace(`${pathname}?${params.toString()}`, { scroll: false });
   }
 
-  return { tab, focus, setTab };
+  return { tab, focus, procedureId, setTab };
 }

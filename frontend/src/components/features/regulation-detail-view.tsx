@@ -135,7 +135,7 @@ export function RegulationDetailView({ regulationId }: { regulationId: string })
   // se fier à la présence de vraies exigences plutôt qu'à ce champ pour décider si
   // l'onglet « Vue d'ensemble » a quelque chose à montrer.
   const hasAnalysisData = (requirementsQuery.data?.length ?? 0) > 0;
-  const { tab, focus, setTab } = useRegulationTab(hasAnalysisData ? "overview" : "source");
+  const { tab, focus, procedureId, setTab } = useRegulationTab(hasAnalysisData ? "overview" : "source");
 
   if (regulationQuery.isPending) return <LoadingState rows={5} />;
   if (regulationQuery.isError) {
@@ -329,6 +329,7 @@ export function RegulationDetailView({ regulationId }: { regulationId: string })
             findings={findings}
             regulationId={regulationId}
             focus={focus}
+            procedureId={procedureId}
             findingsLoaded={findingsQuery.isSuccess}
           />)}
         </TabsContent>

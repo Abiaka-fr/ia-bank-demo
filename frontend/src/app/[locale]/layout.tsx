@@ -52,6 +52,9 @@ export default async function LocaleLayout({
   return (
     <html
       lang={locale}
+      // Google Traduction remplace les nœuds texte que React gère : tout changement d'écran
+      // plantait ensuite (`removeChild`). L'app a déjà son propre sélecteur FR/EN.
+      translate="no"
       className={`${ibmPlexSans.variable} ${ibmPlexMono.variable} ${sourceSerif.variable} h-full antialiased`}
     >
       <body className="min-h-full">

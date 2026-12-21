@@ -2459,3 +2459,26 @@ par défaut `COMPLIANCE_OFFICER` traduit. Toujours 100 % FE — aucun contrôle 
   admin de Francis, nom de Marie corrigé) et tourne sur `a42d460` comme `production` — un cron toutes les
   3 min y lance `.local/deploy-vps.sh` (mise à jour depuis `main`, à confirmer). La SQLite du VPS n'est
   plus utilisée depuis le 06/10.
+
+### 2026-12-21 — email de Francis : vérification complète + sélecteur par procédure
+- **Vérifié sans connexion** : Vercel, Railway (`/health`, base connectée) et VPS répondent ; recherche UE et
+  téléchargement .docx EUR-Lex OK ; DORA (64 articles) et AMLR 2024/1624 (90 articles) extraits
+  correctement par `file-extract`. Logs Railway depuis le 17/12 08:00 UTC : aucune réponse 4xx/5xx,
+  aucune erreur LLM. Lint, tsc, 159 tests FE, 30 tests BE, `next build` OK.
+- **Pas encore testé en ligne** : tout ce qui demande une connexion (import → extraction → analyse
+  d'impact). Personne ne s'est connecté depuis le déploiement du 17/12 14:01 UTC. Existence du compte de
+  démo cité par Francis à confirmer ; l'email de connexion est sensible à la casse
+  (`backend/app/routers/auth.py`, comparaison exacte — à signaler à Thư).
+- **Sélecteur par procédure** (demande de Francis), frontend seul : filtre « Procédure » sur
+  `/regulations` (`?procedure=ID`) → régulations du même domaine (critère du backend dans
+  `POST /api/mappings/analyze`) → onglet Exigences limité à cette procédure, filtre « À analyser » par
+  défaut. Le filtre Analyse (Toutes / À analyser / Déjà analysées) existe aussi sans procédure. Parcours
+  vérifié à l'écran sur un backend factice.
+- **À savoir pour l'import** : seulement .docx/.xlsx (pas de PDF ni HTML EUR-Lex) → passer par Base de
+  connaissances > télécharger en .docx. Le domaine choisi à l'import doit être celui d'une procédure
+  chargée, sinon l'analyse d'impact ne trouve aucune procédure.
+- **Changement de langue qui plante (signalé par Hoang, reproduit en ligne)** : Google Traduction de
+  Chrome traduisait la page FR (230 balises `<font>`), React échouait ensuite sur `removeChild` → écran
+  « Un problème est survenu ». Page non traduite : aucun problème. Corrigé par `translate="no"` sur
+  `<html>` (`app/[locale]/layout.tsx`). Contournement avant déploiement :
+  désactiver la traduction Chrome pour le site.
