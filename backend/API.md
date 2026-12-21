@@ -1215,6 +1215,8 @@ Update the human review status of a requirement-procedure mapping.
     to the procedure's active version and saved as a **new version** (`VER-{doc}-{NN}`, previous
     one SUPERSEDED, `documents.current_version` bumped, `created_by` = current user). No new
     version if there are no suggested modifications or if the mapping is already `ACCEPT`.
+    **Final** when modifications were applied: any other status then returns 409, because the
+    text stays in the procedure.
   - `REJECT` — Rejected by human reviewer (status only)
 - `assignee` (required for `ESCALATE`, ignored otherwise): user_id or email
 - `comment` (optional): reviewer's chosen action, kept in the mapping history
@@ -1263,6 +1265,13 @@ PUT /api/mappings/MAP-0001/human-status
 ```json
 {
   "detail": "assignee is required to escalate"
+}
+```
+
+**Response (409 Conflict)** — changing an `ACCEPT` whose modifications were applied
+```json
+{
+  "detail": "Finding already accepted: its modifications are in the procedure, so the decision can no longer be changed"
 }
 ```
 
@@ -1826,7 +1835,7 @@ Create a new user account and receive a JWT access token.
 - `email` (required): Valid email address
 - `password` (required): Minimum 8 characters, at most 72 bytes (bcrypt limit)
 - `full_name` (optional): User's full name
-- A new account always gets the role `COMPLIANCE_OFFICER`; a `role` sent in the body is ignored. An administrator changes it with `PUT /api/users/{user_id}/role`
+- A new account always gets the role `AUDITOR` (read-only: upload, analysis, decisions and deletion return 403); a `role` sent in the body is ignored. An administrator changes it with `PUT /api/users/{user_id}/role`
 
 **Response (201 Created)**
 ```json
@@ -1837,7 +1846,7 @@ Create a new user account and receive a JWT access token.
     "user_id": "USR-a1b2c3d4e5f6g7h8i9j0",
     "email": "user@example.com",
     "full_name": "John Doe",
-    "role": "COMPLIANCE_OFFICER",
+    "role": "AUDITOR",
     "is_active": true,
     "created_at": "2026-09-05T11:58:00.322915"
   }

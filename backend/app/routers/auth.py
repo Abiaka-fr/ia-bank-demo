@@ -14,7 +14,7 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 @router.post("/signup", response_model=Token, status_code=status.HTTP_201_CREATED)
 def signup(payload: UserCreate, db: Session = Depends(get_db)) -> Token:
-    """Create a new user account and return an access token."""
+    """Create a new read-only user account and return an access token."""
     existing = db.query(User).filter(User.email == payload.email).first()
     if existing is not None:
         raise HTTPException(
@@ -26,7 +26,9 @@ def signup(payload: UserCreate, db: Session = Depends(get_db)) -> Token:
         email=payload.email,
         hashed_password=hash_password(payload.password),
         full_name=payload.full_name,
-        role="COMPLIANCE_OFFICER",
+        # Signup is public: read-only until an administrator grants a role
+        # (PUT /api/users/{user_id}/role).
+        role="AUDITOR",
     )
     db.add(user)
     db.commit()
